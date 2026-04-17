@@ -30,14 +30,14 @@ typedef struct
    } student;
 
 //*************************** Forward Declarations ****************************
-bool studentAdd(student* pstInfo);
+bool studentAdd(const student* pstInfo);
 bool studentCalcAverage(student* pstInfo, float* pfAvg);
 bool studentCalcSum(student* pstInfo, uint32* pulSum);
 bool studentCalcGrades(student* pstInfo, uint8* pucSum);
 bool studentUpdateRank(void);
 bool studentGetCount(uint32* pulCount);
 bool studentGetAvgMarksOfSubjects(uint8* pucAvgMarks);
-bool studentDeleteByName(uint8* pucName);
+bool studentDeleteByName(const uint8* pucName);
 bool studentDeleteByRoll(uint32 ulRoll);
 bool studentDeleteAll(void);
 student* studentGetDatabasePtr(void);

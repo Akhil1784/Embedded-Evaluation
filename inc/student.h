@@ -30,7 +30,7 @@ typedef struct
    } student;
 
 //*************************** Forward Declarations ****************************
-bool studentAdd(const student* pstInfo);
+bool studentAdd(student* pstInfo);
 bool studentCalcAverage(student* pstInfo, float* pfAvg);
 bool studentCalcSum(student* pstInfo, uint32* pulSum);
 bool studentCalcGrades(student* pstInfo, uint8* pucSum);

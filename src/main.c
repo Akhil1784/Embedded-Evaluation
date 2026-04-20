@@ -15,6 +15,8 @@
 //***************************** Global Variables ******************************
 
 //***************************** Type Definitions ******************************
+#define EXIT_SUCCESS_CODE    0
+#define EXIT_FAILURE_CODE    1
 
 //**************************** Forward Declarations ***************************
 extern bool menuMain(void);
@@ -25,12 +27,18 @@ extern bool menuMain(void);
 //Outputs : None
 //Return  : Returns 0 on successful execution.
 //*****************************************************************************
+
 int main(void) 
 {
-    while (menuMain() == TRUE)
+    int iRetVal = EXIT_SUCCESS_CODE;
+    bool bSystemRunning = TRUE;
+
+    while (bSystemRunning == TRUE)
     {
-             ;
+        bSystemRunning = menuMain();
     }
 
-    return 0;
+    printf("\nSystem shutting down. \n");
+
+    return iRetVal;
 }

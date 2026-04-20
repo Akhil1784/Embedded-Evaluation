@@ -20,6 +20,41 @@
 
 //***************************** Local Variables *******************************
 
+//***************************** Type Definitions ******************************
+typedef enum {
+    LIST_BACK      = 0U,
+    LIST_SEARCH    = 1U,
+    LIST_SORT_NAME = 2U,
+    LIST_SORT_ROLL = 3U,
+    LIST_SORT_RANK = 4U
+} ListOption_t;
+
+typedef enum 
+{
+    MAIN_MENU_EXIT     = 0U,
+    MAIN_MENU_OVERVIEW = 1U,
+    MAIN_MENU_ADD      = 2U,
+    MAIN_MENU_LIST     = 3U,
+    MAIN_MENU_DELETE   = 4U
+} MainMenuOption_t;
+
+#define SCAN_SUCCESS_COUNT         (1U)
+#define DB_START_INDEX             (0U)
+#define DB_INCREMENT               (1U)
+#define DB_EMPTY_COUNT             (0U)
+#define SCAN_SUCCESS               (1U)
+#define SCAN_SUCCESS_COUNT         (1U)
+#define NAME_STR_FORMAT            "%31s" 
+#define ADDR_STR_FORMAT            "%99s" 
+#define DELETE_EXIT                (0U)
+#define DELETE_BY_NAME             (1U)
+#define DELETE_BY_ROLL             (2U)
+#define DELETE_ALL                 (3U)
+#define SCAN_SUCCESS_STUDENT_DATA  (2U)
+#define SCAN_SUCCESS_MARK          (1U)
+#define INDEX_OFFSET               (1U)
+
+
 //**************************** Forward Declarations ***************************
 typedef bool (*menuHandler_t)(void);
 static bool menuStudentOverview(void);
@@ -47,29 +82,34 @@ static const menuHandler_t mainMenuTable[] = {
 //Outputs : Displays menu options and processes user selections.
 //Return  : Returns true to continue showing the menu, false to exit.
 //*****************************************************************************
+
 bool menuMain(void) 
 {
-    uint32 choice = 0U;     
+    uint32 ulChoice = 0U;     
     bool bContinue = TRUE;
 
     printf("\n1.Overview 2.Add 3.List 4.Delete 0.Exit: ");
 
-    if (scanf("%lu", &choice) == 1U)
+    if (scanf("%lu", &ulChoice) == SCAN_SUCCESS_COUNT)
     {
-        switch (choice) 
+        switch ((MainMenuOption_t)ulChoice) 
         {
-            case 0U:
+            case MAIN_MENU_EXIT:
             {
                 bContinue = FALSE;
                 break;
             }
 
-            case 1U:
-            case 2U:
-            case 3U:
-            case 4U:
+            case MAIN_MENU_OVERVIEW:
+            case MAIN_MENU_ADD:
+            case MAIN_MENU_LIST:
+            case MAIN_MENU_DELETE:
             {
-                (void)mainMenuTable[choice - 1U]();
+                bool bStatus = mainMenuTable[ulChoice - 1U]();
+                if (bStatus == FALSE)
+                {
+                    printf("Operation failed or was cancelled.\n");
+                }
                 break;
             }
 
@@ -91,28 +131,69 @@ bool menuMain(void)
 //******************************.FUNCTION_HEADER.******************************
 //Purpose : Displays an overview of the student database, including total count.
 //Inputs  : None
-//Outputs : Prints the total number of students registered in the system.
+//Outputs : Prints individual student details and system-wide averages.
 //Return  : Returns true after displaying the overview.
 //*****************************************************************************
+
 static bool menuStudentOverview(void)
 {
-    uint32 ulCount = 0U;
+    uint32 ulCount = DB_EMPTY_COUNT;
     uint8 aucAvgMarks[SUBJECT_COUNT] = {0U}; 
-    
-    (void)studentGetCount(&ulCount);
-    (void)studentGetAvgMarksOfSubjects(aucAvgMarks);
-    
-    printf("\n--- SYSTEM OVERVIEW ---");
-    printf("\nTotal Students registered: %lu", (unsigned long)ulCount);
-    
-    for (uint32 i = 0U; i < SUBJECT_COUNT; i++)
+
+    student* pstDb = studentGetDatabasePtr(); 
+    bool blStatus = FALSE;
+    bool blCountRetrieved;
+    bool blAvgsRetrieved;
+
+    blCountRetrieved = studentGetCount(&ulCount);
+    blAvgsRetrieved  = studentGetAvgMarksOfSubjects(aucAvgMarks);
+
+    if (blCountRetrieved == TRUE)
     {
-        printf("\nSubject %lu Average: %0u", (unsigned long)i + 1U, aucAvgMarks[i]);
+        printf("\n--- SYSTEM OVERVIEW ---");
+        printf("\nTotal Students registered: %lu", (unsigned long)ulCount);
+        
+        if ((pstDb != NULL) && (ulCount > DB_EMPTY_COUNT))
+        {
+            printf("\n\nDetailed Student Records:");
+            printf("\n%-15s | %-10s | %-5s", "Name", "Roll No", "Rank");
+            printf("\n-------------------------------------------");
+            
+            for (uint32 i = DB_START_INDEX; i < ulCount; i++)
+            {
+                printf("\n%-15s | %-10lu | %-5lu", 
+                       pstDb[i].name, 
+                       (unsigned long)pstDb[i].rollNumber, 
+                       (unsigned long)pstDb[i].rank);
+            }
+        }
+        else
+        {
+            printf("\nNo student records found.");
+        }
+
+        if (blAvgsRetrieved == TRUE)
+        {
+            printf("\n\nSubject-wise System Averages:");
+            for (uint32 i = DB_START_INDEX; i < SUBJECT_COUNT; i++)
+            {
+                printf("\nSubject %lu Average: %u", 
+                       (unsigned long)i + DB_INCREMENT, 
+                       aucAvgMarks[i]);
+            }
+        }
+        
+        printf("\n-----------------------\n");
+        
+        blStatus = TRUE;
     }
-    
-    printf("\n-----------------------\n");
-    
-    return TRUE;
+    else
+    {
+        printf("\nError: Failed to access student count from database.\n");
+        blStatus = FALSE;
+    }
+
+    return blStatus; 
 }
 
 //******************************.FUNCTION_HEADER.******************************
@@ -121,6 +202,7 @@ static bool menuStudentOverview(void)
 //Outputs : Presents delete options and processes user input for deletion.
 //Return  : Returns true after handling the delete submenu operations.
 //*****************************************************************************
+
 static bool menuAddStudent(void) 
 {
     student stNew = {0}; 
@@ -128,16 +210,21 @@ static bool menuAddStudent(void)
     float fAvg = 0.0f;
     bool blStatus = FALSE;
 
-    printf("\n[ADD STUDENT]\n");
+    printf("\n[ADD STUDENT]\n");   
     printf("Enter Name and Roll Number: ");
 
-    if (scanf("%49s %lu", (char*)stNew.name, &stNew.rollNumber) == 2)
+   if (scanf(NAME_STR_FORMAT " %lu", (char*)stNew.name, &stNew.rollNumber) 
+                                           == SCAN_SUCCESS_STUDENT_DATA)
     {
+
         bool blInputOk = TRUE;
-        for(uint32 i = 0U; i < SUBJECT_COUNT; i++) 
+        
+        printf("\nEnter marks for each subject:\n"); 
+        
+        for (uint32 i = DB_START_INDEX; i < SUBJECT_COUNT; i++) 
         {
-            printf("Mark %lu: ", (unsigned long)(i + 1U));
-            if (scanf("%lu", &stNew.marks[i]) != 1)
+            printf("Mark %lu: ", (unsigned long)(i + INDEX_OFFSET));
+            if (scanf("%lu", &stNew.marks[i]) != SCAN_SUCCESS_MARK)
             {
                 blInputOk = FALSE;
                 break; 
@@ -146,10 +233,12 @@ static bool menuAddStudent(void)
 
         if (blInputOk == TRUE)
         {
-            (void)studentCalcSum(&stNew, &ulSum);
-            (void)studentCalcAverage(&stNew, &fAvg);
-            (void)studentCalcGrades(&stNew, (uint8*)0);
-            blStatus = studentAdd(&stNew);
+            if (studentCalcSum(&stNew, &ulSum) == TRUE)
+            {
+                (void)studentCalcAverage(&stNew, &fAvg);
+                (void)studentCalcGrades(&stNew, (uint8*)0);
+                blStatus = studentAdd(&stNew);
+            }
         }
     }
     else 
@@ -161,16 +250,43 @@ static bool menuAddStudent(void)
 }
 
 //******************************.FUNCTION_HEADER.******************************
-//Purpose : Displays a submenu for listing student records and user selections. 
+//Purpose : Displays current database and provides sorting/search options. 
 //Inputs  : None
-//Outputs : Presents listing options and processes user input for listing.
+//Outputs : Lists students and processes sub-menu selections.
 //Return  : Returns true after handling the list submenu operations.
 //*****************************************************************************
+
 static bool menuListStudent(void) 
 {
     uint32 ulSubChoice = 0U; 
+    uint32 ulCount = DB_EMPTY_COUNT;
+    bool blStatus = TRUE; 
 
-    printf("\n--- LISTING OPTIONS ---");
+    student* pstDb = studentGetDatabasePtr();
+
+    if (studentGetCount(&ulCount) == TRUE)
+    {
+        printf("\n--- CURRENT STUDENT LIST ---");
+        if ((pstDb != NULL) && (ulCount > DB_EMPTY_COUNT))
+        {
+            printf("\n%-15s | %-10s | %-5s", "Name", "Roll No", "Rank");
+            printf("\n-------------------------------------------");
+            for (uint32 i = DB_START_INDEX; i < ulCount; i++)
+            {
+                printf("\n%-15s | %-10lu | %-5lu", 
+                       pstDb[i].name, 
+                       (unsigned long)pstDb[i].rollNumber, 
+                       (unsigned long)pstDb[i].rank);
+            }
+        }
+        else
+        {
+            printf("\nDatabase is currently empty.");
+        }
+        printf("\n-------------------------------------------");
+    }
+
+    printf("\n\n--- LISTING OPTIONS ---");
     printf("\n1. Search by Name");
     printf("\n2. Sort by Name");
     printf("\n3. Sort by Roll Number");
@@ -178,37 +294,39 @@ static bool menuListStudent(void)
     printf("\n0. Back");
     printf("\nSelection: ");
 
-    if (scanf("%lu", &ulSubChoice) == 1U) 
+    if (scanf("%lu", &ulSubChoice) == SCAN_SUCCESS_COUNT) 
     {
-        switch (ulSubChoice) 
+        switch ((ListOption_t)ulSubChoice) 
         {
-            case 1U:
+            case LIST_SEARCH:
             {
-                (void)menuListSearchByName();
+                blStatus = menuListSearchByName();
                 break;
             }
-            case 2U:
+            case LIST_SORT_NAME:
             {
-                (void)menuListSortByName();
+                blStatus = menuListSortByName();
                 break;
             }
-            case 3U:
+            case LIST_SORT_ROLL:
             {
-                (void)menuListSortByRoll();
+                blStatus = menuListSortByRoll();
                 break;
             }
-            case 4U:
+            case LIST_SORT_RANK:
             {
-                (void)menuListSortByRank();
+                blStatus = menuListSortByRank();
                 break;
             }
-            case 0U:
+            case LIST_BACK:
             {
+                blStatus = TRUE; 
                 break;
             }
             default:
             {
                 printf("Invalid selection.\n");
+                blStatus = FALSE; 
                 break;
             }
         }
@@ -216,9 +334,10 @@ static bool menuListStudent(void)
     else
     {
         printf("Input error.\n");
+        blStatus = FALSE;
     }
 
-    return TRUE;
+    return blStatus; 
 }
 
 //******************************.FUNCTION_HEADER.******************************
@@ -227,50 +346,81 @@ static bool menuListStudent(void)
 //Outputs : Presents delete options and processes user input for deletion.
 //Return  : Returns true after handling the delete submenu operations.
 //*****************************************************************************
+
 static bool menuDeleteStudent(void) 
 {
     uint32 ulSubChoice = 0U; 
+    uint32 ulCount = DB_EMPTY_COUNT;
+    bool blStatus = TRUE; 
 
-    printf("\n--- DELETE MENU ---");
+    student* pstDb = studentGetDatabasePtr();
+
+    if (studentGetCount(&ulCount) == TRUE)
+    {
+        printf("\n--- CURRENT DATABASE (For Deletion Reference) ---");
+        if ((pstDb != (void*)0) && (ulCount > DB_EMPTY_COUNT))
+        {
+            printf("\n%-15s | %-10s", "Name", "Roll No");
+            printf("\n-------------------------------");
+            for (uint32 i = DB_START_INDEX; i < ulCount; i++)
+            {
+                printf("\n%-15s | %-10lu", pstDb[i].name, 
+                                           (unsigned long)pstDb[i].rollNumber);
+            }
+        }
+        else
+        {
+            printf("\nDatabase is empty.");
+        }
+        printf("\n-------------------------------------------------");
+    }
+
+    printf("\n\n--- DELETE MENU ---");
     printf("\n1. Delete by Name");
     printf("\n2. Delete by Roll Number");
     printf("\n3. Delete All Records");
     printf("\n0. Back");
     printf("\nSelection: ");
 
-    if (scanf("%lu", &ulSubChoice) == 1U) 
+    if (scanf("%lu", &ulSubChoice) == SCAN_SUCCESS_COUNT) 
     {
         switch (ulSubChoice) 
         {
-            case 1U:
+            case DELETE_BY_NAME:
             {
-                (void)menuDeleteByName();
+                blStatus = menuDeleteByName();
                 break;
             }
-            case 2U:
+            case DELETE_BY_ROLL:
             {
-                (void)menuDeleteByRoll();
+                blStatus = menuDeleteByRoll();
                 break;
             }
-            case 3U:
+            case DELETE_ALL:
             {
-                (void)menuDeleteAll();
+                blStatus = menuDeleteAll();
                 break;
             }
-
+            case DELETE_EXIT:
+            {
+                blStatus = TRUE;
+                break;
+            }
             default:
             {
                 printf("Invalid selection.\n");
+                blStatus = FALSE;
                 break;
             }
         }
     }
     else
     {
-        printf("Input error. Operation aborted.\n");
+        printf("Input error.\n");
+        blStatus = FALSE;
     }
 
-    return TRUE;
+    return blStatus; 
 }
 
 //******************************.FUNCTION_HEADER.******************************
@@ -279,29 +429,54 @@ static bool menuDeleteStudent(void)
 //Outputs : Clears the input buffer.
 //Return  : Returns true after clearing the input buffer.
 //*****************************************************************************
+
 static bool menuListSearchByName(void) 
 {
     uint8 aucSearchName[NAME_LENGTH] = {0U};
     uint32 ulTotal = 0U;
-    const student* pstDb = studentGetDatabasePtr();
     bool blFound = FALSE;
+    bool blStatus = FALSE;
 
-    (void)studentGetCount(&ulTotal);
+    const student* pstDb = studentGetDatabasePtr();
 
-    printf("Enter Name: ");
-    if (scanf("%49s", (char*)aucSearchName) == 1)
+    if (studentGetCount(&ulTotal) == TRUE)
     {
-        if (pstDb != (void*)0)
+        printf("Enter Name to Search: ");
+        
+        if (scanf(NAME_STR_FORMAT, (char*)aucSearchName) == SCAN_SUCCESS)
         {
-            for (uint32 i = 0U; i < ulTotal; i++)
+            if (pstDb != (void*)0)
             {
-                if (strncmp((const char*)pstDb[i].name, 
-                                 (const char*)aucSearchName, NAME_LENGTH) == 0) 
+                for (uint32 i = DB_START_INDEX; i < ulTotal; i++)
                 {
-                    printf("Found: Roll %lu Rank %lu\n", pstDb[i].rollNumber,
-                                                                pstDb[i].rank);
-                    blFound = TRUE;
+                    if (strncmp((const char*)pstDb[i].name, 
+                                (const char*)aucSearchName, NAME_LENGTH) == 0) 
+                    {
+                        printf("\n--- STUDENT RECORD FOUND ---");
+                        printf("\nName       : %s", pstDb[i].name);
+                        printf("\nRoll No    : %lu", (unsigned long)pstDb[i].rollNumber);
+                        printf("\nRank       : %lu", (unsigned long)pstDb[i].rank);
+                        
+                        printf("\nMarks      : ");
+                        for (uint32 j = DB_START_INDEX; j < SUBJECT_COUNT; j++)
+                        {
+                            printf("%lu ", pstDb[i].marks[j]);
+                        }
+                        
+                        printf("\nTotal Sum  : %lu", (unsigned long)pstDb[i].totalSum);
+                        printf("\nAverage    : %.2f", pstDb[i].average);
+                        
+                        printf("\nGrades     : ");
+                        for (uint32 k = DB_START_INDEX; k < SUBJECT_COUNT; k++)
+                        {
+                            printf("%c ", (char)pstDb[i].grades[k]);
+                        }
+                        printf("\n----------------------------\n");
+                        
+                        blFound = TRUE;
+                    }
                 }
+                blStatus = TRUE; 
             }
         }
     }
@@ -311,7 +486,7 @@ static bool menuListSearchByName(void)
         printf("Record not found.\n");
     }
 
-    return TRUE;
+    return blStatus; 
 }
 
 //******************************.FUNCTION_HEADER.******************************
@@ -320,30 +495,55 @@ static bool menuListSearchByName(void)
 //Outputs : Sorts the student database and prints a confirmation message.
 //Return  : Returns true after sorting the database.
 //*****************************************************************************
+
 static bool menuListSortByName(void) 
 {
-    uint32 ulN = 0U;
-    student* pstDb = studentGetDatabasePtr();
-    (void)studentGetCount(&ulN);
+    uint32 ulN = DB_EMPTY_COUNT;
+    bool blStatus = FALSE;
 
-    if ((pstDb != NULL) && (ulN > 1U))
+    student* pstDb = studentGetDatabasePtr();
+    
+    if (studentGetCount(&ulN) == TRUE)
     {
-        for (uint32 i = 0U; i < (ulN - 1U); i++)
+        if ((pstDb != (void*)0) && (ulN > DB_EMPTY_COUNT))
         {
-            for (uint32 j = 0U; j < (ulN - i - 1U); j++)
+            for (uint32 i = DB_START_INDEX; i < (ulN - DB_INCREMENT); i++)
             {
-               if (strncmp((const char*)pstDb[j].name,
-                (const char*)pstDb[j + 1U].name, (size_t)NAME_LENGTH) > 0)
+                for (uint32 j = DB_START_INDEX; j < (ulN - i - DB_INCREMENT); j++)
                 {
-                    student stTemp = pstDb[j];
-                    pstDb[j] = pstDb[j + 1U];
-                    pstDb[j + 1U] = stTemp;
+                    if (strncmp((const char*)pstDb[j].name, 
+                                (const char*)pstDb[j + DB_INCREMENT].name, 
+                                (size_t)NAME_LENGTH) > 0)
+                    {
+                        student stTemp = pstDb[j];
+                        pstDb[j] = pstDb[j + DB_INCREMENT];
+                        pstDb[j + DB_INCREMENT] = stTemp;
+                    }
                 }
             }
+
+            printf("\n--- Students Sorted by Name ---");
+            printf("\n%-15s | %-10s | %-5s", "Name", "Roll No", "Rank");
+            printf("\n-------------------------------------------");
+            for (uint32 k = DB_START_INDEX; k < ulN; k++)
+            {
+                printf("\n%-15s | %-10lu | %-5lu", 
+                       pstDb[k].name, 
+                       (unsigned long)pstDb[k].rollNumber, 
+                       (unsigned long)pstDb[k].rank);
+            }
+            printf("\n-------------------------------------------\n");
+            
+            blStatus = TRUE;
         }
-        printf("Database sorted by name.\n");
+        else
+        {
+            printf("\nError: No records available to sort.\n");
+            blStatus = FALSE;
+        }
     }
-    return TRUE;
+
+    return blStatus; 
 }
 
 //******************************.FUNCTION_HEADER.******************************
@@ -352,29 +552,53 @@ static bool menuListSortByName(void)
 //Outputs : Sorts the student database and prints a confirmation message.
 //Return  : Returns true after sorting the database.
 //*****************************************************************************
+
 static bool menuListSortByRoll(void) 
 {
-    uint32 ulN = 0U;
-    student* pstDb = studentGetDatabasePtr();
-    (void)studentGetCount(&ulN);
+    uint32 ulN = DB_EMPTY_COUNT;
+    bool blStatus = FALSE;
 
-    if ((pstDb != NULL) && (ulN > 1U))
+    student* pstDb = studentGetDatabasePtr();
+    
+    if (studentGetCount(&ulN) == TRUE)
     {
-        for (uint32 i = 0U; i < (ulN - 1U); i++)
+        if ((pstDb != (void*)0) && (ulN > DB_EMPTY_COUNT))
         {
-            for (uint32 j = 0U; j < (ulN - i - 1U); j++)
+            for (uint32 i = DB_START_INDEX; i < (ulN - DB_INCREMENT); i++)
             {
-                if (pstDb[j].rollNumber > pstDb[j + 1U].rollNumber)
+                for (uint32 j = DB_START_INDEX; j < (ulN - i - DB_INCREMENT); j++)
                 {
-                    student stTemp = pstDb[j];
-                    pstDb[j] = pstDb[j + 1U];
-                    pstDb[j + 1U] = stTemp;
+                    if (pstDb[j].rollNumber > pstDb[j + DB_INCREMENT].rollNumber)
+                    {
+                        student stTemp = pstDb[j];
+                        pstDb[j] = pstDb[j + DB_INCREMENT];
+                        pstDb[j + DB_INCREMENT] = stTemp;
+                    }
                 }
             }
+
+            printf("\n--- Students Sorted by Roll Number ---");
+            printf("\n%-10s | %-15s | %-5s", "Roll No", "Name", "Rank");
+            printf("\n-------------------------------------------");
+            for (uint32 k = DB_START_INDEX; k < ulN; k++)
+            {
+                printf("\n%-10lu | %-15s | %-5lu", 
+                       (unsigned long)pstDb[k].rollNumber, 
+                       pstDb[k].name, 
+                       (unsigned long)pstDb[k].rank);
+            }
+            printf("\n-------------------------------------------\n");
+            
+            blStatus = TRUE;
         }
-        printf("Database sorted by roll number.\n");
+        else
+        {
+            printf("\nError: Database is empty. Cannot sort.\n");
+            blStatus = FALSE;
+        }
     }
-    return TRUE;
+
+    return blStatus;
 }
 
 //******************************.FUNCTION_HEADER.******************************
@@ -383,37 +607,54 @@ static bool menuListSortByRoll(void)
 //Outputs : Sorts the student database and prints a confirmation message.
 //Return  : Returns true after sorting the database.
 //*****************************************************************************
+
 static bool menuListSortByRank(void) 
 {
-    uint32 ulN = 0U;
-    student* pstDb = studentGetDatabasePtr();
-    (void)studentGetCount(&ulN);
+    uint32 ulN = DB_EMPTY_COUNT;
+    bool blStatus = FALSE;
 
-    if ((pstDb != NULL) && (ulN > 1U))
+    student* pstDb = studentGetDatabasePtr();
+    
+    if (studentGetCount(&ulN) == TRUE)
     {
-        for (uint32 i = 0U; i < (ulN - 1U); i++)
+        if ((pstDb != (void*)0) && (ulN > DB_EMPTY_COUNT))
         {
-            for (uint32 j = 0U; j < (ulN - i - 1U); j++)
+            for (uint32 i = DB_START_INDEX; i < (ulN - DB_INCREMENT); i++)
             {
-                if (pstDb[j].rank > pstDb[j + 1U].rank)
+                for (uint32 j = DB_START_INDEX; j < (ulN - i - DB_INCREMENT); j++)
                 {
-                    student stTemp = pstDb[j];
-                    pstDb[j] = pstDb[j + 1U];
-                    pstDb[j + 1U] = stTemp;
+                    if (pstDb[j].rank > pstDb[j + DB_INCREMENT].rank)
+                    {
+                        student stTemp = pstDb[j];
+                        pstDb[j] = pstDb[j + DB_INCREMENT];
+                        pstDb[j + DB_INCREMENT] = stTemp;
+                    }
                 }
             }
-        }
-        printf("Database sorted by rank.\n");
-    }
-    return TRUE;
-}
 
+            printf("\n--- Students Sorted by Rank ---");
+            printf("\n%-5s | %-15s | %-10s", "Rank", "Name", "Roll No");
+            printf("\n------------------------------------");
+            for (uint32 k = DB_START_INDEX; k < ulN; k++)
+            {
+                printf("\n%-5lu | %-15s | %-10lu", 
+                       (unsigned long)pstDb[k].rank, 
+                       pstDb[k].name, 
+                       (unsigned long)pstDb[k].rollNumber);
+            }
+            blStatus = TRUE;
+        }
+    }
+
+    return blStatus;
+}
 //******************************.FUNCTION_HEADER.******************************
 //Purpose : Displays a submenu for deleting student records and user selections.
 //Inputs  : None
 //Outputs : Presents delete options and processes user input for deletion.
 //Return  : Returns true after handling the delete by name operation.
 //*****************************************************************************
+
 static bool menuDeleteByName(void)
 {
     uint8 aucName[NAME_LENGTH] = {0U};
@@ -421,7 +662,7 @@ static bool menuDeleteByName(void)
 
     printf("Enter Name to Delete: ");
     
-    if (scanf("%49s", (char*)aucName) == 1)
+   if (scanf(NAME_STR_FORMAT, (char*)aucName) == SCAN_SUCCESS)
     {
         blStatus = studentDeleteByName(aucName);
 
@@ -449,13 +690,15 @@ static bool menuDeleteByName(void)
 //Outputs : Prompts for roll number and processes deletion based on user input.
 //Return  : Returns true after handling the delete by roll number operation.
 //*****************************************************************************
+
 static bool menuDeleteByRoll(void)
 {
     uint32 ulRoll = 0U; 
     bool blStatus = FALSE; 
 
     printf("Enter Roll Number to Delete: ");
-    if (scanf("%lu", &ulRoll) == 1)
+
+    if (scanf("%lu", &ulRoll) == SCAN_SUCCESS)
     {
         blStatus = studentDeleteByRoll(ulRoll);
         if (blStatus == TRUE)
@@ -467,35 +710,55 @@ static bool menuDeleteByRoll(void)
             printf("Error: Roll number not found.\n");
         }
     }
+    else
+    {
+        printf("Input error.\n");
+    }
+    
     return blStatus; 
 }
+
 //******************************.FUNCTION_HEADER.******************************
 //Purpose : Displays a submenu for deleting all student records and user.
 //Inputs  : None
 //Outputs : Prompts for confirmation and processes deletion of all records.
 //Return  : Returns true after handling the delete all operation.
 //*****************************************************************************
+
 static bool menuDeleteAll(void) 
 {
     uint32 ulConfirm = 0U; 
+    bool blStatus = FALSE; 
+
+    printf("Are you sure you want to delete all? (1 for Yes, 0 for No): ");
 
     if (scanf("%lu", &ulConfirm) == 1U)
     {
         if (ulConfirm == 1U)
         {
-            (void)studentDeleteAll();
-            printf("Database cleared.\n");
+            blStatus = studentDeleteAll();
+            
+            if (blStatus == TRUE)
+            {
+                printf("Database cleared successfully.\n");
+            }
+            else
+            {
+                printf("Error: Failed to clear database.\n");
+            }
         }
         else
         {
-            printf("Deletion cancelled.\n");
+            printf("Deletion cancelled by user.\n");
+            blStatus = FALSE;
         }
     }
     else
     {
-        printf("Invalid input.\n");
+        printf("Invalid input. Operation aborted.\n");
+        blStatus = FALSE;
     }
 
-    return TRUE;
+    return blStatus; 
 }
 

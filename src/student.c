@@ -39,7 +39,7 @@ static uint32 studentCount = 0U;
 bool studentAdd(const student* pstInfo)
 {
     bool blStatus = FALSE;
-    if ((pstInfo != (void*)0) && (studentCount < MAX_STUDENTS))
+    if ((pstInfo != NULL) && (studentCount < MAX_STUDENTS))
     {
         studentDatabase[studentCount] = *pstInfo;
         studentCount++;
@@ -81,10 +81,11 @@ bool studentCalcSum(student* pstInfo, uint32* pulSum)
     if ((pstInfo != NULL) && (pulSum != NULL))
     {
         uint32 sum = 0U;
-        for (uint32 i = 0; i < SUBJECT_COUNT; i++)
+        for (uint32 i = 0U; i < SUBJECT_COUNT; i++)
         {
             sum += pstInfo->marks[i];
         }
+        pstInfo->totalSum = sum; 
         *pulSum = sum;
         blStatus = TRUE;
     }
@@ -214,7 +215,7 @@ bool studentDeleteByName(const uint8* pucName)
 {
     bool blStatus = FALSE;
 
-    if (pucName != (void*)0)
+    if (pucName != NULL)
     {
         for (uint32 i = 0U; i < studentCount; i++)
         {

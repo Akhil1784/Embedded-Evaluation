@@ -107,7 +107,7 @@ static bool menuStudentOverview(void)
     
     for (uint32 i = 0U; i < SUBJECT_COUNT; i++)
     {
-        printf("\nSubject %lu Average: %u", (unsigned long)i + 1U, aucAvgMarks[i]);
+        printf("\nSubject %lu Average: %0u", (unsigned long)i + 1U, aucAvgMarks[i]);
     }
     
     printf("\n-----------------------\n");
@@ -326,7 +326,7 @@ static bool menuListSortByName(void)
     student* pstDb = studentGetDatabasePtr();
     (void)studentGetCount(&ulN);
 
-    if ((pstDb != (void*)0) && (ulN > 1U))
+    if ((pstDb != NULL) && (ulN > 1U))
     {
         for (uint32 i = 0U; i < (ulN - 1U); i++)
         {
@@ -358,7 +358,7 @@ static bool menuListSortByRoll(void)
     student* pstDb = studentGetDatabasePtr();
     (void)studentGetCount(&ulN);
 
-    if ((pstDb != (void*)0) && (ulN > 1U))
+    if ((pstDb != NULL) && (ulN > 1U))
     {
         for (uint32 i = 0U; i < (ulN - 1U); i++)
         {
@@ -389,7 +389,7 @@ static bool menuListSortByRank(void)
     student* pstDb = studentGetDatabasePtr();
     (void)studentGetCount(&ulN);
 
-    if ((pstDb != (void*)0) && (ulN > 1U))
+    if ((pstDb != NULL) && (ulN > 1U))
     {
         for (uint32 i = 0U; i < (ulN - 1U); i++)
         {
@@ -455,11 +455,9 @@ static bool menuDeleteByRoll(void)
     bool blStatus = FALSE; 
 
     printf("Enter Roll Number to Delete: ");
-
     if (scanf("%lu", &ulRoll) == 1)
     {
         blStatus = studentDeleteByRoll(ulRoll);
-
         if (blStatus == TRUE)
         {
             printf("Record deleted successfully.\n");
@@ -469,9 +467,6 @@ static bool menuDeleteByRoll(void)
             printf("Error: Roll number not found.\n");
         }
     }
-    
-    /* FIX: Return blStatus instead of TRUE. 
-       This ensures the variable is "read," satisfying the analyzer. */
     return blStatus; 
 }
 //******************************.FUNCTION_HEADER.******************************
